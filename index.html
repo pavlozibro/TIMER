@@ -7,6 +7,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+// тема до першого рендера, щоб не блимало
+document.documentElement.dataset.theme =
+  localStorage.getItem("timer-theme") ||
+  (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
 <style>
 :root{
   --font-display:"Onest","Avenir Next","Segoe UI",system-ui,sans-serif;
@@ -19,14 +25,12 @@
   --surface:rgba(var(--tint),.04); --surface-hi:rgba(var(--tint),.07);
   color-scheme:light;
 }
-@media (prefers-color-scheme: dark){
-  :root{
-    --bg:#181410;
-    --ink:#f2ede3; --muted:#a49b8c; --faint:#736b5d;
-    --accent:#ff6a45; --accent-bright:#ff835f;
-    --tint:236,231,221;
-    color-scheme:dark;
-  }
+:root[data-theme="dark"]{
+  --bg:#181410;
+  --ink:#f2ede3; --muted:#a49b8c; --faint:#736b5d;
+  --accent:#ff6a45; --accent-bright:#ff835f;
+  --tint:236,231,221;
+  color-scheme:dark;
 }
 
 *{ box-sizing:border-box; margin:0; padding:0; }
@@ -41,32 +45,37 @@ body{
   background:
     radial-gradient(85% 65% at 12% 0%, rgba(240,80,46,.07), transparent 58%),
     linear-gradient(170deg,#fefdfb 0%,#fbfbf9 45%,#f5f3ee 100%); }
-@media (prefers-color-scheme: dark){
-  .atmosphere{
-    background:
-      radial-gradient(85% 65% at 12% 0%, rgba(255,106,69,.10), transparent 58%),
-      linear-gradient(170deg,#1d1811 0%,#181410 45%,#120f0a 100%); }
+:root[data-theme="dark"] .atmosphere{
+  background:
+    radial-gradient(85% 65% at 12% 0%, rgba(255,106,69,.10), transparent 58%),
+    linear-gradient(170deg,#1d1811 0%,#181410 45%,#120f0a 100%); }
+
+/* ── перемикач теми ── */
+.theme-btn{
+  position:fixed; top:1.1rem; right:1.1rem; width:2.5rem; height:2.5rem;
+  display:grid; place-items:center; background:none; border:none; border-radius:999px;
+  color:var(--faint); cursor:pointer; transition:color .2s,background .2s;
 }
+.theme-btn:hover{ color:var(--ink); background:var(--surface-hi); }
+.theme-btn svg{ width:1.25rem; height:1.25rem; }
+.theme-btn .icon-sun{ display:none; }
+:root[data-theme="dark"] .theme-btn .icon-sun{ display:block; }
+:root[data-theme="dark"] .theme-btn .icon-moon{ display:none; }
 
 /* ── величезні цифри ── */
 .big{
   font-family:var(--font-display); font-weight:800; letter-spacing:-.02em; line-height:1;
-  font-size:clamp(6rem,28vw,22rem); font-variant-numeric:tabular-nums; color:var(--ink);
+  font-size:clamp(6rem,26vw,22rem); font-variant-numeric:tabular-nums; color:var(--ink);
 }
 .timer-num{ transition:color .3s; }
 .timer-num.warn{ color:var(--accent); }   /* останні 10 с */
 .timer-num.done{ color:var(--accent); }
 
-/* поле хвилин */
-.set-wrap{ display:flex; align-items:baseline; gap:.35rem; }
-#minInput{
-  background:none; border:none; outline:none; text-align:center;
-  color:var(--ink); caret-color:var(--accent); width:1ch; user-select:text;
-}
-#minInput::placeholder{ color:var(--faint); opacity:.5; }
-#minInput::selection{ background:rgba(240,80,46,.15); }
-.unit{ font-family:var(--font-display); font-weight:600; color:var(--faint);
-  font-size:clamp(1.4rem,5vw,3.2rem); }
+/* дисплей набору часу: недобрані розряди — бліді */
+#disp .ghost{ color:var(--faint); opacity:.4; }
+
+/* прихований input — тримає фокус і викликає клавіатуру на мобільному */
+#buf{ position:fixed; top:0; left:0; width:1px; height:1px; opacity:0; border:none; }
 
 /* ── кнопки ── */
 .btn{ font-family:var(--font-body); font-weight:600; letter-spacing:.01em; border:none;
@@ -85,10 +94,18 @@ body{
 <body>
 <div class="atmosphere"></div>
 
-<div class="set-wrap" id="setWrap">
-  <input class="big" id="minInput" type="text" inputmode="numeric" maxlength="3" autocomplete="off" spellcheck="false">
-  <span class="unit">хв</span>
-</div>
+<button class="theme-btn" id="themeBtn" aria-label="Перемкнути тему" title="Тема">
+  <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+  </svg>
+  <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="4"/>
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+  </svg>
+</button>
+
+<input id="buf" type="text" inputmode="numeric" autocomplete="off" aria-label="Час">
+<div class="big" id="disp"></div>
 <div class="big timer-num hidden" id="num">0:00</div>
 
 <button class="btn primary" id="startBtn">Старт</button>
@@ -97,9 +114,9 @@ body{
 <script>
 "use strict";
 
+const disp = document.getElementById("disp");
 const num = document.getElementById("num");
-const setWrap = document.getElementById("setWrap");
-const minInput = document.getElementById("minInput");
+const buf = document.getElementById("buf");
 const startBtn = document.getElementById("startBtn");
 const stopBtn = document.getElementById("stopBtn");
 
@@ -107,8 +124,9 @@ let duration = 0;            // секунди
 let state = "set";           // set | run | done
 let anchor = 0;              // performance.now() на старті
 let rafId = 0, intervalId = 0;
+let fresh = true;            // перша цифра після скидання починає набір заново
 
-minInput.value = localStorage.getItem("timer-min") || "5";
+buf.value = localStorage.getItem("timer-buf") || "500";
 
 function fmt(s){ s = Math.max(0, Math.ceil(s)); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); }
 
@@ -126,20 +144,41 @@ function beep(freq, dur, when = 0){
 }
 function timeUpSound(){ beep(880,.25); beep(880,.25,.35); beep(880,.45,.7); }
 
-/* ── рендер ── */
-function fitInput(){ minInput.style.width = Math.max(1, minInput.value.length) + "ch"; }
+/* ── набір часу: цифри заповнюють M:SS справа наліво ── */
+function renderDisp(){
+  const d = buf.value;                              // до 4 цифр
+  const padded = d.padStart(d.length > 3 ? 4 : 3, "0");
+  const text = padded.slice(0, -2) + ":" + padded.slice(-2);
+  // підсвічуємо лише набрані розряди (рахуємо цифри справа), двокрапку — якщо набрані хвилини
+  let bright = d.length, html = "";
+  for (let i = text.length - 1; i >= 0; i--){
+    const ch = text[i];
+    const isBright = ch === ":" ? d.length >= 3 : (bright-- > 0);
+    html = (isBright ? ch : '<span class="ghost">' + ch + '</span>') + html;
+  }
+  disp.innerHTML = html;
+}
+
+function parseBuf(){
+  const d = buf.value;
+  if (!d) return 0;
+  const sec = +d.slice(-2), min = +(d.slice(0, -2) || 0);
+  return min * 60 + sec;
+}
 
 function renderSet(){
   num.classList.add("hidden");
   num.classList.remove("warn","done");
   stopBtn.classList.add("hidden");
-  setWrap.classList.remove("hidden");
+  disp.classList.remove("hidden");
   startBtn.classList.remove("hidden");
   document.title = "Таймер";
-  fitInput();
-  minInput.focus(); minInput.select();
+  fresh = true;
+  renderDisp();
+  buf.focus();
 }
 
+/* ── відлік ── */
 function step(){
   const left = duration - (performance.now() - anchor) / 1000;
   if (left <= 0){
@@ -166,19 +205,20 @@ function stopTicking(){ cancelAnimationFrame(rafId); clearInterval(intervalId); 
 
 /* ── керування ── */
 function start(){
-  const min = parseInt(minInput.value, 10);
-  if (!min) { minInput.focus(); return; }
-  localStorage.setItem("timer-min", min);
-  duration = min * 60;
+  const total = parseBuf();
+  if (!total) return;
+  localStorage.setItem("timer-buf", buf.value);
+  duration = total;
   // AudioContext — тільки з жесту користувача, інакше звук заблоковано
   audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === "suspended") audioCtx.resume();
   state = "run";
   anchor = performance.now();
-  setWrap.classList.add("hidden");
+  disp.classList.add("hidden");
   startBtn.classList.add("hidden");
   num.classList.remove("hidden");
   stopBtn.classList.remove("hidden");
+  buf.blur();
   step();
   startTicking();
 }
@@ -192,19 +232,42 @@ function reset(){
 startBtn.addEventListener("click", start);
 stopBtn.addEventListener("click", reset);
 
-minInput.addEventListener("input", () => {
-  minInput.value = minInput.value.replace(/\D/g, "");
-  fitInput();
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("timer-theme", next);
+  if (state === "set") buf.focus();   // повернути фокус для набору цифр
 });
-/* done: клік будь-де — назад до виставлення часу */
+
+buf.addEventListener("input", e => {
+  let v = buf.value.replace(/\D/g, "");
+  if (fresh && e.inputType === "insertText" && e.data) v = e.data.replace(/\D/g, "");
+  fresh = false;
+  buf.value = v.replace(/^0+/, "").slice(-4);
+  renderDisp();
+});
+
+/* клік будь-де: done → скинути; set → повернути фокус для набору */
 document.addEventListener("click", e => {
-  if (state === "done" && !e.target.closest("button")) reset();
+  if (e.target.closest("button")) return;
+  if (state === "done") reset();
+  else if (state === "set") buf.focus();
 });
 
 document.addEventListener("keydown", e => {
   const enter = e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter" || e.keyCode === 13;
-  if (state === "set" && enter){ e.preventDefault(); start(); }
-  else if (state !== "set" && (e.code === "Space" || e.code === "Escape" || e.code === "KeyR")){
+  if (state === "set"){
+    if (enter){ e.preventDefault(); start(); return; }
+    // фолбек, якщо фокус не на прихованому полі
+    if (document.activeElement !== buf){
+      if (/^[0-9]$/.test(e.key)){
+        buf.value = ((fresh ? "" : buf.value) + e.key).replace(/^0+/, "").slice(-4);
+        fresh = false; renderDisp();
+      } else if (e.key === "Backspace"){
+        buf.value = buf.value.slice(0, -1); fresh = false; renderDisp();
+      }
+    }
+  } else if (e.code === "Space" || e.code === "Escape" || e.code === "KeyR"){
     e.preventDefault(); reset();
   }
 });
