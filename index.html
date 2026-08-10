@@ -71,10 +71,13 @@ body{
 .timer-num.warn{ color:var(--accent); }   /* останні 10 с */
 .timer-num.done{ color:var(--accent); }
 
-/* дисплей набору часу: недобрані розряди — бліді */
+/* дисплей набору: хвилини й секунди — окремі клікабельні зони */
+#disp .seg{ cursor:pointer; }
+#disp .seg.active{ text-decoration:underline; text-decoration-color:var(--accent);
+  text-decoration-thickness:.045em; text-underline-offset:.1em; }
 #disp .ghost{ color:var(--faint); opacity:.4; }
 
-/* прихований input — тримає фокус і викликає клавіатуру на мобільному */
+/* прихований input — викликає клавіатуру на мобільному */
 #buf{ position:fixed; top:0; left:0; width:1px; height:1px; opacity:0; border:none; }
 
 /* ── кнопки ── */
@@ -105,7 +108,9 @@ body{
 </button>
 
 <input id="buf" type="text" inputmode="numeric" autocomplete="off" aria-label="Час">
-<div class="big" id="disp"></div>
+<div class="big" id="disp">
+  <span class="seg" id="segMin" title="Хвилини"></span><span>:</span><span class="seg" id="segSec" title="Секунди"></span>
+</div>
 <div class="big timer-num hidden" id="num">0:00</div>
 
 <button class="btn primary" id="startBtn">Старт</button>
@@ -115,6 +120,8 @@ body{
 "use strict";
 
 const disp = document.getElementById("disp");
+const segMinEl = document.getElementById("segMin");
+const segSecEl = document.getElementById("segSec");
 const num = document.getElementById("num");
 const buf = document.getElementById("buf");
 const startBtn = document.getElementById("startBtn");
@@ -124,11 +131,19 @@ let duration = 0;            // секунди
 let state = "set";           // set | run | done
 let anchor = 0;              // performance.now() на старті
 let rafId = 0, intervalId = 0;
-let fresh = true;            // перша цифра після скидання починає набір заново
 
-buf.value = localStorage.getItem("timer-buf") || "500";
+let minStr = localStorage.getItem("timer-m") ?? "5";   // хвилини, до 3 цифр
+let secStr = localStorage.getItem("timer-s") ?? "";    // секунди, до 2 цифр
+let seg = "min";             // активна зона вводу
+let freshSeg = true;         // перша цифра в зоні замінює її вміст
+localStorage.removeItem("timer-buf");
 
 function fmt(s){ s = Math.max(0, Math.ceil(s)); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); }
+
+/* шрифт трохи меншає, коли цифр більше, щоб влазило на екран */
+function applySize(el, chars){
+  el.style.fontSize = "min(" + (96 / (0.62 * chars)).toFixed(1) + "vw, 26vw, 22rem)";
+}
 
 /* ── звук ── */
 let audioCtx = null;
@@ -144,26 +159,34 @@ function beep(freq, dur, when = 0){
 }
 function timeUpSound(){ beep(880,.25); beep(880,.25,.35); beep(880,.45,.7); }
 
-/* ── набір часу: цифри заповнюють M:SS справа наліво ── */
+/* ── набір часу ── */
 function renderDisp(){
-  const d = buf.value;                              // до 4 цифр
-  const padded = d.padStart(d.length > 3 ? 4 : 3, "0");
-  const text = padded.slice(0, -2) + ":" + padded.slice(-2);
-  // підсвічуємо лише набрані розряди (рахуємо цифри справа), двокрапку — якщо набрані хвилини
-  let bright = d.length, html = "";
-  for (let i = text.length - 1; i >= 0; i--){
-    const ch = text[i];
-    const isBright = ch === ":" ? d.length >= 3 : (bright-- > 0);
-    html = (isBright ? ch : '<span class="ghost">' + ch + '</span>') + html;
-  }
-  disp.innerHTML = html;
+  segMinEl.innerHTML = minStr || '<span class="ghost">0</span>';
+  const p = secStr.padStart(2, "0");
+  segMinEl.classList.toggle("active", seg === "min");
+  segSecEl.classList.toggle("active", seg === "sec");
+  segSecEl.innerHTML = [...p].map((c, i) =>
+    i < 2 - secStr.length ? '<span class="ghost">' + c + '</span>' : c).join("");
+  applySize(disp, (minStr || "0").length + 3);
 }
 
-function parseBuf(){
-  const d = buf.value;
-  if (!d) return 0;
-  const sec = +d.slice(-2), min = +(d.slice(0, -2) || 0);
-  return min * 60 + sec;
+function typeDigit(d){
+  if (seg === "min") minStr = ((freshSeg ? "" : minStr) + d).replace(/^0+(?=\d)/, "").slice(-3);
+  else secStr = ((freshSeg ? "" : secStr) + d).slice(-2);
+  freshSeg = false;
+  renderDisp();
+}
+
+function backspaceSeg(){
+  if (seg === "min") minStr = minStr.slice(0, -1);
+  else secStr = secStr.slice(0, -1);
+  freshSeg = false;
+  renderDisp();
+}
+
+function switchSeg(to){
+  seg = to; freshSeg = true;
+  renderDisp();
 }
 
 function renderSet(){
@@ -173,7 +196,7 @@ function renderSet(){
   disp.classList.remove("hidden");
   startBtn.classList.remove("hidden");
   document.title = "Таймер";
-  fresh = true;
+  seg = "min"; freshSeg = true;
   renderDisp();
   buf.focus();
 }
@@ -185,14 +208,17 @@ function step(){
     stopTicking();
     state = "done";
     num.textContent = "0:00";
+    applySize(num, 4);
     num.classList.remove("warn"); num.classList.add("done");
     document.title = "0:00 · час!";
     timeUpSound();
     return;
   }
-  num.textContent = fmt(left);
+  const text = fmt(left);
+  num.textContent = text;
+  applySize(num, text.length);
   num.classList.toggle("warn", left <= 10);
-  document.title = fmt(left);
+  document.title = text;
 }
 
 function tick(){ step(); if (state === "run") rafId = requestAnimationFrame(tick); }
@@ -205,9 +231,10 @@ function stopTicking(){ cancelAnimationFrame(rafId); clearInterval(intervalId); 
 
 /* ── керування ── */
 function start(){
-  const total = parseBuf();
+  const total = (+minStr || 0) * 60 + (+secStr || 0);
   if (!total) return;
-  localStorage.setItem("timer-buf", buf.value);
+  localStorage.setItem("timer-m", minStr);
+  localStorage.setItem("timer-s", secStr);
   duration = total;
   // AudioContext — тільки з жесту користувача, інакше звук заблоковано
   audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -236,15 +263,21 @@ document.getElementById("themeBtn").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
   localStorage.setItem("timer-theme", next);
-  if (state === "set") buf.focus();   // повернути фокус для набору цифр
+  if (state === "set") buf.focus();
 });
 
+segMinEl.addEventListener("click", () => { switchSeg("min"); buf.focus(); });
+segSecEl.addEventListener("click", () => { switchSeg("sec"); buf.focus(); });
+
+/* мобільна клавіатура: символи приходять через input прихованого поля */
 buf.addEventListener("input", e => {
-  let v = buf.value.replace(/\D/g, "");
-  if (fresh && e.inputType === "insertText" && e.data) v = e.data.replace(/\D/g, "");
-  fresh = false;
-  buf.value = v.replace(/^0+/, "").slice(-4);
-  renderDisp();
+  if (state !== "set"){ buf.value = ""; return; }
+  if (e.inputType === "deleteContentBackward") backspaceSeg();
+  else if (e.data) for (const ch of e.data){
+    if (/\d/.test(ch)) typeDigit(ch);
+    else if (ch === ":" || ch === "." || ch === ",") switchSeg("sec");
+  }
+  buf.value = "";
 });
 
 /* клік будь-де: done → скинути; set → повернути фокус для набору */
@@ -257,16 +290,12 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => {
   const enter = e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter" || e.keyCode === 13;
   if (state === "set"){
-    if (enter){ e.preventDefault(); start(); return; }
-    // фолбек, якщо фокус не на прихованому полі
-    if (document.activeElement !== buf){
-      if (/^[0-9]$/.test(e.key)){
-        buf.value = ((fresh ? "" : buf.value) + e.key).replace(/^0+/, "").slice(-4);
-        fresh = false; renderDisp();
-      } else if (e.key === "Backspace"){
-        buf.value = buf.value.slice(0, -1); fresh = false; renderDisp();
-      }
-    }
+    if (enter){ e.preventDefault(); start(); }
+    else if (/^[0-9]$/.test(e.key)){ e.preventDefault(); typeDigit(e.key); }
+    else if (e.key === "Backspace"){ e.preventDefault(); backspaceSeg(); }
+    else if (e.key === ":" || e.key === "." || e.key === "," || e.key === "ArrowRight"){ e.preventDefault(); switchSeg("sec"); }
+    else if (e.key === "ArrowLeft"){ e.preventDefault(); switchSeg("min"); }
+    else if (e.key === "Tab"){ e.preventDefault(); switchSeg(seg === "min" ? "sec" : "min"); }
   } else if (e.code === "Space" || e.code === "Escape" || e.code === "KeyR"){
     e.preventDefault(); reset();
   }
